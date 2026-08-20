@@ -1,0 +1,146 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  PATIENT
+  DOCTOR
+  ADMIN
+}
+
+enum ConsultationStatus {
+  REQUESTED
+  ACCEPTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum MessageType {
+  TEXT
+  VOICE
+  IMAGE
+  SYSTEM
+}
+
+model User {
+  id                String          @id @default(uuid())
+  name              String
+  email             String          @unique
+  phone             String?
+  passwordHash      String
+  role              Role            @default(PATIENT)
+  preferredLanguage String          @default("en")
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  patientProfile    PatientProfile?
+  doctorProfile     DoctorProfile?
+  messagesSent      Message[]       @relation("Sender")
+}
+
+model PatientProfile {
+  id                      String   @id @default(uuid())
+  userId                  String   @unique
+  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  age                     Int?
+  gender                  String?
+  location                String?
+  communicationPreference String   @default("VOICE") // VOICE, TEXT, BOTH
+  emergencyContact        String?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  consultations           Consultation[]
+  medicalImages           MedicalImage[]
+}
+
+model DoctorProfile {
+  id                   String   @id @default(uuid())
+  userId               String   @unique
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specialization       String
+  subSpecialization    String?
+  experienceYears      Int
+  location             String
+  hospitalName         String?
+  languages            String   // JSON string array e.g. ["en", "hi", "ta"]
+  preferredLanguage    String   @default("en")
+  bio                  String?
+  licenseNumber        String
+  consultationModes    String   // JSON string array e.g. ["VIDEO", "AUDIO", "CHAT"]
+  availabilityStatus   Boolean  @default(true)
+  rating               Float    @default(4.9)
+  photoUrl             String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  consultations        Consultation[]
+}
+
+model Consultation {
+  id                String             @id @default(uuid())
+  patientId         String
+  patient           PatientProfile     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId          String
+  doctor            DoctorProfile      @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  specialization    String
+  status            ConsultationStatus @default(REQUESTED)
+  communicationMode String             @default("CHAT") // CHAT, AUDIO, VIDEO
+  scheduledAt       DateTime           @default(now())
+  startedAt         DateTime?
+  endedAt           DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  messages          Message[]
+  medicalImages     MedicalImage[]
+  records           ConsultationRecord[]
+}
+
+model Message {
+  id                 String       @id @default(uuid())
+  consultationId     String
+  consultation       Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  senderId           String
+  sender             User         @relation("Sender", fields: [senderId], references: [id], onDelete: Cascade)
+  originalContent    String
+  originalLanguage   String
+  translatedContent  String?
+  translatedLanguage String?
+  messageType        MessageType  @default(TEXT)
+  mediaUrl           String?
+  timestamp          DateTime     @default(now())
+}
+
+model MedicalImage {
+  id             String       @id @default(uuid())
+  patientId      String
+  patient        PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  consultationId String?
+  consultation   Consultation? @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  fileUrl        String
+  caption        String?
+  aiNotes        String?
+  uploadedAt     DateTime     @default(now())
+}
+
+model ConsultationRecord {
+  id                   String       @id @default(uuid())
+  consultationId       String
+  consultation         Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  patientComplaint     String
+  doctorAssessment     String
+  treatment            String
+  medicines            String       // JSON string e.g. [{ name, dosage, frequency, duration }]
+  instructions         String
+  followUpDate         String?
+  doctorApproved       Boolean      @default(false)
+  translatedRecords    String?      // JSON mapping by language code
+  createdAt            DateTime     @default(now())
+}
